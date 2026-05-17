@@ -7,6 +7,9 @@ Implement the functions below. See the drill guide for full task descriptions.
 import os
 import re
 import string
+from transformers import pipeline
+from collections import Counter
+from rouge_score.rouge_scorer import RougeScorer
 
 
 # -- Helpers (provided — do NOT modify) --------------------------------------
@@ -30,7 +33,8 @@ def build_qa_pipeline(model_name: str):
     Returns the pipeline object (callable).
     """
     # TODO: build a question-answering pipeline using the given model name (see reading § 3)
-    raise NotImplementedError("build_qa_pipeline not implemented")
+    qa=pipeline("question-answering",model=model_name)
+    return qa
 
 
 def answer_one(qa, question: str, context: str) -> dict:
@@ -40,7 +44,8 @@ def answer_one(qa, question: str, context: str) -> dict:
     Returns the pipeline output dict with keys "answer", "score", "start", "end".
     """
     # TODO: call qa(question=..., context=...) and return the result
-    raise NotImplementedError("answer_one not implemented")
+    result=qa(question=question,context=context)
+    return result
 
 
 # -- Task 2: Normalization + EM ----------------------------------------------
@@ -56,7 +61,11 @@ def normalize_answer(s: str) -> str:
       - collapse whitespace
     """
     # TODO: apply the four normalization steps in order; word-boundary regex is required for the article strip
-    raise NotImplementedError("normalize_answer not implemented")
+    s=s.lower()
+    s=re.sub(r"\b(a|an|the)\b"," ",s)
+    s="".join(ch for ch in s if ch not in string.punctuation)
+    s=" ".join(s.split())
+    return s
 
 
 def exact_match(pred: str, gold: str) -> int:
@@ -64,7 +73,9 @@ def exact_match(pred: str, gold: str) -> int:
     Return 1 if normalized prediction equals normalized gold, else 0.
     """
     # TODO: normalize both, compare, return int
-    raise NotImplementedError("exact_match not implemented")
+    em=int(normalize_answer(pred)==normalize_answer(gold))
+    return em
+    
 
 
 # -- Task 3: Token-F1 --------------------------------------------------------
@@ -81,7 +92,26 @@ def token_f1(pred: str, gold: str) -> float:
     # TODO: normalize both, split on whitespace
     # TODO: handle empty cases
     # TODO: compute multiset overlap, precision, recall, harmonic mean
-    raise NotImplementedError("token_f1 not implemented")
+    pred_tokens = normalize_answer(pred).split()
+    gold_tokens = normalize_answer(gold).split()
+ 
+    if not pred_tokens and not gold_tokens:
+        return 1.0
+    if not pred_tokens or not gold_tokens:
+        return 0.0
+ 
+    pred_counts = Counter(pred_tokens)
+    gold_counts = Counter(gold_tokens)
+ 
+    overlap = sum((pred_counts & gold_counts).values())
+ 
+    precision = overlap / len(pred_tokens)
+    recall = overlap / len(gold_tokens)
+ 
+    if precision + recall == 0:
+        return 0.0
+ 
+    return 2 * precision * recall / (precision + recall)
 
 
 # -- Task 4: Summarization pipeline ------------------------------------------
@@ -93,8 +123,8 @@ def build_summarizer(model_name: str):
     Returns the pipeline object (callable).
     """
     # TODO: build a summarization pipeline using the given model name (see reading § 6)
-    raise NotImplementedError("build_summarizer not implemented")
-
+    summ=pipeline("summarization",model=model_name)
+    return summ
 
 def summarize_one(summ, text: str, max_length: int, min_length: int) -> str:
     """
@@ -105,8 +135,8 @@ def summarize_one(summ, text: str, max_length: int, min_length: int) -> str:
     """
     # TODO: invoke the pipeline with deterministic generation parameters and return the summary string
     #       (the pipeline returns a list-of-dicts — see reading § 6 for the output shape)
-    raise NotImplementedError("summarize_one not implemented")
-
+    output=summ(text,max_length=max_length,min_length=min_length,do_sample=False,num_beams=4)
+    return output[0]["summary_text"]
 
 # -- Task 5: ROUGE -----------------------------------------------------------
 
@@ -121,8 +151,13 @@ def compute_rouge(pred: str, ref: str) -> dict:
     """
     # TODO: build a stemming-enabled ROUGE scorer over the three metric variants
     # TODO: score the (reference, predicted) pair (mind the argument order) and return F1 measures only
-    raise NotImplementedError("compute_rouge not implemented")
-
+    scorer=RougeScorer(["rouge1","rouge2","rougeL"],use_stemmer=True)
+    scores=scorer.score(ref,pred)
+    return {
+        "rouge1":scores["rouge1"].fmeasure,
+        "rouge2":scores["rouge2"].fmeasure,
+        "rougeL":scores["rougeL"].fmeasure
+    }
 
 if __name__ == "__main__":
     # Minimal smoke when run directly: tasks 2/3/5 don't need network.
